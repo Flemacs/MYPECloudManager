@@ -1,0 +1,82 @@
+# Integración continua: pruebas de la API, build del frontend, validación de Terraform y Kubernetes
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_call:
+
+jobs:
+  backend:
+    name: API · pruebas Jest
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: mype
+          POSTGRES_PASSWORD: mype
+          POSTGRES_DB: mype_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U mype -d mype_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm test
+        env:
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_USER: mype
+          DB_PASSWORD: mype
+          DB_NAME: mype_test
+
+  frontend:
+    name: Web · build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  terraform:
+    name: Terraform · validate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -recursive -diff
+      - run: terraform init -backend=false
+      - run: terraform validate
+
+  kubernetes:
+    name: Kubernetes · manifiestos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validar con kubeconform
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz | tar xz
+          kubectl kustomize k8s > /tmp/all.yaml
+          ./kubeconform -strict -summary -ignore-missing-schemas /tmp/all.yaml

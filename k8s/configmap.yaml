@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mype-config
+data:
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_USER: mype
+  DB_NAME: mype_db
+  TZ_NEGOCIO: America/Lima
+  TRUST_PROXY: "2"            # Ingress (Traefik) -> Nginx -> API
+  UPLOADS_DIR: /app/uploads
+  # Con varias réplicas de la API las imágenes deben ir a S3 (almacenamiento compartido)
+  S3_BUCKET: ""
+  S3_ENDPOINT: ""
+  AWS_REGION: us-east-1

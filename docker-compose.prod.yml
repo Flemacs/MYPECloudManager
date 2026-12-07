@@ -1,0 +1,8 @@
+# Override de producción: usa las imágenes publicadas por GitHub Actions en GitHub Container Registry
+# en lugar de construirlas en el servidor (despliegue más rápido y reproducible).
+# Uso: GHCR_OWNER=tu_usuario IMAGE_TAG=<sha|latest> docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build
+services:
+  backend:
+    image: ghcr.io/${GHCR_OWNER}/mype-backend:${IMAGE_TAG:-latest}
+  frontend:
+    image: ghcr.io/${GHCR_OWNER}/mype-frontend:${IMAGE_TAG:-latest}

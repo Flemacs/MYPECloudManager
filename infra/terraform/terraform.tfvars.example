@@ -1,0 +1,24 @@
+# Copia como terraform.tfvars y ajusta. NO subas terraform.tfvars a Git (contiene secretos).
+region        = "us-east-1"
+entorno       = "prod"
+instance_type = "t3.micro"   # t3.small si haces pruebas de carga
+arquitectura  = "x86_64"     # arm64 + t4g.small = más barato (Graviton)
+
+alerta_email    = "tucorreo@gmail.com"
+presupuesto_usd = 10
+
+# Opcional: SSH sólo desde tu IP (curl ifconfig.me). Vacío = usa Session Manager.
+ssh_cidr = ""
+
+# Repositorio con el código (para que la EC2 lo clone sola)
+repo_url    = "https://github.com/TU_USUARIO/mype-cloud-manager.git"
+repo_branch = "main"
+
+# CI/CD: imágenes publicadas por GitHub Actions y despliegue con OIDC
+ghcr_owner  = "tu_usuario_github_en_minusculas"
+github_repo = "TU_USUARIO/mype-cloud-manager"
+
+# Integraciones opcionales: NO van aquí. Cárgalas cifradas en Parameter Store:
+#   ./scripts/ssm-put.sh SMTP_HOST email-smtp.us-east-1.amazonaws.com
+#   ./scripts/ssm-put.sh SMTP_PASS 'xxxx' --secure
+#   ./scripts/ssm-put.sh NUBEFACT_TOKEN 'xxxx' --secure

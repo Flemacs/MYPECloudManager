@@ -1,0 +1,22 @@
+# Override opcional (sólo AWS): envía los logs de los contenedores a CloudWatch Logs.
+# Requiere que la EC2 tenga un rol IAM con permisos de CloudWatch Logs (ver infra/iam-policy-ec2.json).
+# Uso:
+#   docker compose -f docker-compose.yml -f infra/docker-compose.cloudwatch.yml up -d
+
+services:
+  caddy:
+    logging:
+      driver: awslogs
+      options: { awslogs-region: "${AWS_REGION:-us-east-1}", awslogs-group: /mype/containers, awslogs-create-group: "true", awslogs-stream: caddy }
+  frontend:
+    logging:
+      driver: awslogs
+      options: { awslogs-region: "${AWS_REGION:-us-east-1}", awslogs-group: /mype/containers, awslogs-create-group: "true", awslogs-stream: frontend }
+  backend:
+    logging:
+      driver: awslogs
+      options: { awslogs-region: "${AWS_REGION:-us-east-1}", awslogs-group: /mype/containers, awslogs-create-group: "true", awslogs-stream: backend }
+  db:
+    logging:
+      driver: awslogs
+      options: { awslogs-region: "${AWS_REGION:-us-east-1}", awslogs-group: /mype/containers, awslogs-create-group: "true", awslogs-stream: db }

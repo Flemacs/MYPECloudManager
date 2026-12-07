@@ -1,0 +1,122 @@
+# MYPE Cloud Manager - Orquestación multicontenedor
+#
+#  Internet ──► caddy (80/443, HTTPS automático)
+#                 │  red: frontnet
+#                 ▼
+#              frontend (Nginx + React) ──► backend (Node.js API)
+#                                              │  red: backnet (interna, sin salida a Internet)
+#                                              ▼
+#                                             db (PostgreSQL, puerto NO publicado)
+
+name: mype
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:82"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      frontend:
+        condition: service_started
+    networks: [frontnet]
+    deploy:
+      resources:
+        limits: { memory: 64M }
+
+  frontend:
+    build: ./frontend
+    image: mype-frontend:3.0
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks: [frontnet]
+    deploy:
+      resources:
+        limits: { memory: 64M }
+
+  backend:
+    build: ./backend
+    image: mype-backend:3.0
+    restart: unless-stopped
+    environment:
+      PORT: 4000
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: ${POSTGRES_USER:-mype}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-mype_pass}
+      DB_NAME: ${POSTGRES_DB:-mype_db}
+      JWT_SECRET: ${JWT_SECRET:-cambia-este-secreto}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@mype.pe}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin123!}
+      TZ_NEGOCIO: America/Lima
+      UPLOADS_DIR: /app/uploads
+      # Imágenes y logo en S3 (vacío = volumen local "uploads")
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_MEDIA_PREFIX: media/
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      # Sólo fuera de AWS (Oracle) o si no usas rol IAM:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      # Correo (alertas de stock)
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      ALERT_EMAIL: ${ALERT_EMAIL:-}
+      # Facturación electrónica (Nubefact) y consulta DNI/RUC
+      NUBEFACT_URL: ${NUBEFACT_URL:-}
+      NUBEFACT_TOKEN: ${NUBEFACT_TOKEN:-}
+      DOCS_API_TOKEN: ${DOCS_API_TOKEN:-}
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [frontnet, backnet]
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 256M }
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-mype}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mype_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-mype_db}
+      TZ: America/Lima
+    volumes:
+      - pgdata:/var/lib/postgresql/data            # volumen persistente
+      - ./backend/db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # Sin "ports": la base de datos NO es accesible desde Internet
+    networks: [backnet]
+    deploy:
+      resources:
+        limits: { memory: 384M }
+
+networks:
+  frontnet:
+  backnet:
+    internal: true   # aislada: sólo backend y db
+
+volumes:
+  pgdata:
+  uploads:
+  caddy_data:
+  caddy_config:

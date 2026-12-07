@@ -1,0 +1,18 @@
+# Proxy inverso de entrada.
+# - Sin SITE_ADDRESS (local o sólo IP): sirve HTTP en el puerto 80.
+# - Con SITE_ADDRESS=tu-dominio (ej. mype.duckdns.org o 3-90-1-2.sslip.io):
+#   Caddy obtiene y renueva automáticamente un certificado HTTPS de Let's Encrypt.
+{$SITE_ADDRESS::80} {
+	encode gzip
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	reverse_proxy frontend:80
+	log {
+		output stdout
+		format console
+	}
+}

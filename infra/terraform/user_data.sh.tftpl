@@ -1,0 +1,69 @@
+#!/bin/bash
+# Arranque automático de la EC2 (cloud-init). Log: /var/log/mype-bootstrap.log
+set -euxo pipefail
+exec > >(tee -a /var/log/mype-bootstrap.log) 2>&1
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -y
+apt-get install -y ca-certificates curl unzip git jq cron
+
+# Docker Engine + Compose
+curl -fsSL https://get.docker.com | sh
+usermod -aG docker ubuntu
+systemctl enable --now docker
+
+# Swap de 2 GB (instancias de 1 GB de RAM)
+if ! swapon --show | grep -q /swapfile; then
+  fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
+# AWS CLI v2
+ARCH=$(uname -m)
+curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-$${ARCH}.zip" -o /tmp/awscli.zip
+unzip -q /tmp/awscli.zip -d /tmp && /tmp/aws/install --update
+
+# Agente de CloudWatch (memoria, disco, swap)
+DEB_ARCH=$(dpkg --print-architecture)
+curl -fsSL "https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/$${DEB_ARCH}/latest/amazon-cloudwatch-agent.deb" -o /tmp/cwagent.deb
+dpkg -i /tmp/cwagent.deb
+
+# Código de la aplicación
+APP=/opt/mype
+mkdir -p $APP
+if [ -n "${repo_url}" ]; then
+  git clone --branch "${repo_branch}" "${repo_url}" $APP || (cd $APP && git pull)
+fi
+chown -R ubuntu:ubuntu $APP
+
+# Variables para los scripts
+cat > /etc/profile.d/mype.sh <<EOF
+export AWS_REGION=${region}
+export SSM_PATH=${ssm_path}
+export MYPE_DIR=$APP
+EOF
+cat > /etc/mype.env <<EOF
+AWS_REGION=${region}
+SSM_PATH=${ssm_path}
+MYPE_DIR=$APP
+EOF
+
+if [ -f $APP/infra/cloudwatch-agent.json ]; then
+  sed "s#/home/ubuntu/mype-cloud-manager#$APP#g" $APP/infra/cloudwatch-agent.json > /opt/aws/amazon-cloudwatch-agent/etc/mype.json
+  /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -c file:/opt/aws/amazon-cloudwatch-agent/etc/mype.json -s
+fi
+
+# Despliegue inicial (si el código está presente)
+if [ -f $APP/scripts/deploy.sh ]; then
+  sudo -u ubuntu -E env AWS_REGION=${region} SSM_PATH=${ssm_path} bash $APP/scripts/deploy.sh
+fi
+
+# Tareas programadas: respaldo diario 2:00 (hora Lima = 07:00 UTC) y métrica de salud cada minuto
+cat > /etc/cron.d/mype <<EOF
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+0 7 * * * ubuntu cd $APP && ./scripts/backup.sh >> $APP/backups/backup.log 2>&1
+* * * * * ubuntu AWS_REGION=${region} $APP/scripts/healthcheck-metric.sh >/dev/null 2>&1
+EOF
+mkdir -p $APP/backups && chown ubuntu:ubuntu $APP/backups
+echo "MYPE bootstrap completo"

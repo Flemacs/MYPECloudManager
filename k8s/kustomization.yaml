@@ -1,0 +1,21 @@
+# Despliegue en Kubernetes (k3s). Ver k8s/README.md
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: mype
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - postgres.yaml
+  - backend.yaml
+  - frontend.yaml
+  - ingress.yaml
+  - hpa.yaml
+  - networkpolicy.yaml
+# Cambia TU_USUARIO por tu usuario de GitHub (en minúsculas) y el tag por el commit a desplegar
+images:
+  - name: mype-backend
+    newName: ghcr.io/TU_USUARIO/mype-backend
+    newTag: latest
+  - name: mype-frontend
+    newName: ghcr.io/TU_USUARIO/mype-frontend
+    newTag: latest

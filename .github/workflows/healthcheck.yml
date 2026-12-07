@@ -1,0 +1,21 @@
+# Monitoreo externo gratuito: comprueba la API desde Internet cada 15 minutos.
+# Si falla, GitHub envía un correo al dueño del repositorio (complementa la alarma de CloudWatch).
+name: Health check externo
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    if: vars.APP_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: GET /api/health
+        run: |
+          START=$(date +%s%3N)
+          BODY=$(curl -fsS --max-time 15 --retry 2 --retry-delay 10 "${{ vars.APP_URL }}/api/health")
+          echo "Respuesta: $BODY"
+          echo "Latencia: $(( $(date +%s%3N) - START )) ms"
+          echo "$BODY" | grep -q '"status":"ok"'
